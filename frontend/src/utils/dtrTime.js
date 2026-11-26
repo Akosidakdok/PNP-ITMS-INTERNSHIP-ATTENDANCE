@@ -8,14 +8,13 @@ export function getOriginalScanTime(log) {
   return log?.original_scan_time || getActualScanTime(log);
 }
 
-/** Format a Philippine clock value without parsing it in the browser's timezone. */
+/** Show Philippine clock hours and minutes without parsing in the browser's timezone. */
 export function formatDtrTime(value) {
   if (!value) return '';
   const match = /^(\d{1,2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?$/.exec(value);
   if (!match) return value;
   const hour = Number(match[1]);
-  const seconds = Number(match[3]) > 0 ? `:${match[3]}` : '';
-  return `${hour % 12 || 12}:${match[2]}${seconds} ${hour >= 12 ? 'PM' : 'AM'}`;
+  return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? 'PM' : 'AM'}`;
 }
 
 /** Preserve full scan precision when opening a timestamp in a DTR time editor. */

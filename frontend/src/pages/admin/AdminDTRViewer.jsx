@@ -353,7 +353,7 @@ export default function AdminDTRViewer() {
   const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
   const filteredInterns = interns.filter(i => {
-    const search = internSearch.toLowerCase();
+    const search = internSearch.trim().toLowerCase();
     return (i.full_name?.toLowerCase().includes(search) || false) || (i.division_name?.toLowerCase().includes(search) || false);
   });
 
@@ -403,9 +403,10 @@ export default function AdminDTRViewer() {
       {/* Trainee & Period Selectors */}
       <div className="card p-4 flex flex-col sm:flex-row flex-wrap gap-4 items-start sm:items-end dtr-filter-card">
         <div className="form-group w-full sm:flex-1 sm:min-w-[300px]">
-          <label className="form-label font-bold text-xs text-gray-700">Trainee / Intern</label>
+          <label htmlFor="dtr-intern-search" className="form-label font-bold text-xs text-gray-700">Trainee / Intern</label>
           <div className="flex flex-col gap-2">
             <input 
+              id="dtr-intern-search"
               type="text" 
               className="form-input text-sm"
               placeholder="Type to filter by name or division..."
@@ -413,11 +414,20 @@ export default function AdminDTRViewer() {
               onChange={e => setInternSearch(e.target.value)}
             />
             <select
-              className="form-input form-select text-sm font-medium"
+              aria-label="Select intern"
+              className={`form-input text-sm font-medium ${internSearch.trim() ? '' : 'form-select'}`}
+              size={internSearch.trim() ? Math.min(Math.max(filteredInterns.length + 1, 2), 6) : 1}
               value={selectedInternId}
-              onChange={e => setSelectedInternId(e.target.value)}
+              onChange={e => {
+                setSelectedInternId(e.target.value);
+                setInternSearch('');
+              }}
             >
-              <option value="">Select intern...</option>
+              <option value="" disabled={Boolean(internSearch.trim())}>
+                {internSearch.trim()
+                  ? (filteredInterns.length ? 'Select a matching intern...' : 'No matching interns')
+                  : 'Select intern...'}
+              </option>
               {filteredInterns.map(i => (
                 <option key={i.id} value={i.id}>
                   {i.full_name} ({divisionLabel(i.division_name)})

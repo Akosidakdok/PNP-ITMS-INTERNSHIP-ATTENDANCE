@@ -1747,7 +1747,7 @@ export default function ScanAttendance() {
               <div className="attendance-details-row py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
                 <span className="attendance-details-label font-medium flex-shrink-0">Time</span>
                 <span className="attendance-details-value font-bold text-sm sm:text-right">
-                  {safeFormatDate(scanResult.scan_time, 'hh:mm:ss a')}
+                  {safeFormatDate(scanResult.scan_time, 'hh:mm a')}
                 </span>
               </div>
               <div className="attendance-details-row py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">

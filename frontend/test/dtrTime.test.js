@@ -30,13 +30,14 @@ test('scan previews fall back to the available timestamp for legacy and manual e
   assert.equal(getActualScanTime(null), null);
 });
 
-test('official DTRs show exact boundaries without seconds and preserve nonzero seconds', () => {
+test('DTR displays show hours and minutes, omitting seconds without rounding', () => {
   assert.equal(formatDtrTime('08:00'), '8:00 AM');
   assert.equal(formatDtrTime('08:00:00'), '8:00 AM');
-  assert.equal(formatDtrTime('08:00:01'), '8:00:01 AM');
-  assert.equal(formatDtrTime('16:59:59'), '4:59:59 PM');
+  assert.equal(formatDtrTime('08:00:01'), '8:00 AM');
+  assert.equal(formatDtrTime('16:59:59'), '4:59 PM');
   assert.equal(formatDtrTime('17:00:00'), '5:00 PM');
-  assert.equal(formatDtrTime('08:00:00.001'), '8:00:00.001 AM');
+  assert.equal(formatDtrTime('08:00:00.001'), '8:00 AM');
+  assert.equal(formatDtrTime('08:21:49.584'), '8:21 AM');
 });
 
 test('formatting Philippine clock values does not depend on the browser timezone', () => {
