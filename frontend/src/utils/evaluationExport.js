@@ -52,10 +52,8 @@ function waitForImages(element) {
   }));
 }
 
-export async function printEvaluationElement(element, title = 'Evaluation') {
-  if (!element) throw new Error('Evaluation sheet is unavailable');
-
-  const pages = await renderEvaluationPages(element);
+export async function printEvaluationElement(target, title = 'Evaluation') {
+  const pages = await renderEvaluationCollection(target);
   const printRoot = document.createElement('div');
   printRoot.id = 'evaluation-print-root';
   const style = document.createElement('style');
@@ -104,6 +102,18 @@ export async function printEvaluationElement(element, title = 'Evaluation') {
     style.remove();
     document.title = originalTitle;
   }
+}
+
+async function renderEvaluationCollection(target) {
+  const elements = (Array.isArray(target) ? target : [target]).filter(Boolean);
+  if (elements.length === 0) throw new Error('Evaluation sheet is unavailable');
+
+  const allPages = [];
+  for (const element of elements) {
+    const sheetPages = await renderEvaluationPages(element);
+    allPages.push(...sheetPages);
+  }
+  return allPages;
 }
 
 async function renderEvaluationPages(element) {
@@ -157,8 +167,8 @@ async function renderEvaluationPages(element) {
   }
 }
 
-export async function exportEvaluationElementToPdf(element, filename = 'evaluation') {
-  const pages = await renderEvaluationPages(element);
+export async function exportEvaluationElementToPdf(target, filename = 'evaluation') {
+  const pages = await renderEvaluationCollection(target);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const contentWidth = A4_WIDTH_MM - PAGE_MARGIN_MM * 2;
 

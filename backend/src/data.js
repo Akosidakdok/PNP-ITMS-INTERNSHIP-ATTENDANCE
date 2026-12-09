@@ -2126,6 +2126,7 @@ export async function updateEvaluation(id, payload) {
 }
 
 export async function setEvaluationArchived(id, archived, actorId, reason = '') {
+  const normalizedId = positiveId(id, 'evaluation ID');
   const updates = archived
     ? {
         archived_at: new Date().toISOString(),
@@ -2150,6 +2151,7 @@ export async function setEvaluationArchived(id, archived, actorId, reason = '') 
 }
 
 export async function deleteEvaluation(id) {
+  const normalizedId = positiveId(id, 'evaluation ID');
   const { data, error } = await supabase
     .from('evaluations')
     .delete()
