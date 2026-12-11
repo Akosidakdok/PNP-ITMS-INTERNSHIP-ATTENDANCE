@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { BarChart3, Download, Filter } from 'lucide-react';
 import api from '../../utils/api.js';
 import { format } from 'date-fns';
@@ -304,6 +305,7 @@ export default function Reports() {
                 <th>Division</th>
                 <th>Days Present</th>
                 <th>Total Hours</th>
+                <th>Rendered</th>
                 <th>Required</th>
                 <th>Progress</th>
               </tr>
@@ -311,22 +313,31 @@ export default function Reports() {
             <tbody>
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i}>{Array.from({ length: 6 }).map((_, j) => <td key={j}><div className="skeleton h-4" /></td>)}</tr>
+                  <tr key={i}>{Array.from({ length: 7 }).map((_, j) => <td key={j}><div className="skeleton h-4" /></td>)}</tr>
                 ))
               ) : report.length === 0 ? (
-                <tr><td colSpan={6} className="text-center py-8 text-gray-400">No data for this period</td></tr>
+                <tr><td colSpan={7} className="text-center py-8 text-gray-400">No data for this period</td></tr>
               ) : (
                 report.map((r, i) => {
                   const renderedMinutes = toMinutes(r.rendered_minutes, r.rendered_hours);
-                  const requiredMinutes = (Number(r.required_hours) || 486) * 60;
+                  const requiredHours = Number(r.required_hours) || 0;
+                  const requiredMinutes = requiredHours > 0 ? requiredHours * 60 : 0;
                   const pct = Math.min(100, requiredMinutes > 0 ? (renderedMinutes / requiredMinutes) * 100 : 0);
                   return (
-                    <tr key={i}>
-                      <td data-label="Intern Name" className="font-medium text-gray-800">{r.full_name}</td>
+                    <tr key={r.id ?? i}>
+                      <td data-label="Intern Name" className="font-medium text-gray-800">
+                        <Link
+                          to={`/admin/dtr?intern=${r.id}`}
+                          className="text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                        >
+                          {r.full_name}
+                        </Link>
+                      </td>
                       <td data-label="Division" className="text-xs text-gray-500">{divisionLabel(r.division_name)}</td>
                       <td data-label="Days Present" className="text-center font-semibold">{r.days_present}</td>
                       <td data-label="Total Hours" className="text-center font-semibold">{formatDuration(toMinutes(r.total_minutes, r.total_hours))}</td>
-                      <td data-label="Required" className="text-center text-gray-500">{r.required_hours}h</td>
+                      <td data-label="Rendered" className="text-center font-semibold text-gray-700">{formatDuration(renderedMinutes)}</td>
+                      <td data-label="Required" className="text-center text-gray-500">{requiredHours}h</td>
                       <td data-label="Progress">
                         <div className="flex items-center gap-2 min-w-28">
                           <div className="progress-bar flex-1">
