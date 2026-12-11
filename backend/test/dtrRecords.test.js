@@ -403,4 +403,54 @@ test('legacy positive holiday overrides have zero credit and preserve scan evide
   const summary = summarizeDtrRecords([record]);
   assert.equal(summary.approved_minutes, 0);
   assert.equal(summary.days_present, 0);
+  assert.equal(summary.approved_days_present, 0);
+});
+
+test('approved_days_present strictly matches approved credited attendance across scans and overrides', () => {
+  const incompleteScan = buildStandardDtrRecord('2026-08-24', [
+    { ...scan(1, '08:00:00', 'time_in', 'approved'), scan_time: '2026-08-24T08:00:00+08:00' },
+  ]);
+  const pendingPair = buildStandardDtrRecord('2026-08-25', [
+    { ...scan(2, '08:00:00', 'time_in', 'approved'), scan_time: '2026-08-25T08:00:00+08:00' },
+    { ...scan(3, '17:00:00', 'time_out', 'pending'), scan_time: '2026-08-25T17:00:00+08:00' },
+  ]);
+  const approvedPair = buildStandardDtrRecord('2026-08-26', [
+    { ...scan(4, '08:00:00', 'time_in', 'approved'), scan_time: '2026-08-26T08:00:00+08:00' },
+    { ...scan(5, '17:00:00', 'time_out', 'approved'), scan_time: '2026-08-26T17:00:00+08:00' },
+  ]);
+  const [excusedOverride] = buildDtrRecords([
+    { ...scan(6, '08:00:00', 'time_in', 'approved', 'OVERRIDE:EXCUSED:8:Official duty'), scan_time: '2026-08-27T08:00:00+08:00' },
+  ]);
+  const [absentOverride] = buildDtrRecords([
+    { ...scan(7, '08:00:00', 'time_in', 'approved', 'OVERRIDE:ABSENT:0:Sick'), scan_time: '2026-08-28T08:00:00+08:00' },
+  ]);
+  const [suspendedOverride] = buildDtrRecords([
+    { ...scan(8, '08:00:00', 'time_in', 'approved', 'OVERRIDE:SUSPENDED:0:Weather'), scan_time: '2026-08-29T08:00:00+08:00' },
+  ]);
+  const [zeroSchoolOverride] = buildDtrRecords([
+    { ...scan(9, '08:00:00', 'time_in', 'approved', 'OVERRIDE:SCHOOL:0:Class'), scan_time: '2026-08-30T08:00:00+08:00' },
+  ]);
+  const [creditedSchoolOverride] = buildDtrRecords([
+    { ...scan(10, '08:00:00', 'time_in', 'approved', 'OVERRIDE:SCHOOL:4:School event'), scan_time: '2026-09-01T08:00:00+08:00' },
+  ]);
+
+  assert.equal(summarizeDtrRecords([incompleteScan]).approved_days_present, 0);
+  assert.equal(summarizeDtrRecords([pendingPair]).approved_days_present, 0);
+  assert.equal(summarizeDtrRecords([approvedPair]).approved_days_present, 1);
+  assert.equal(summarizeDtrRecords([excusedOverride]).approved_days_present, 1);
+  assert.equal(summarizeDtrRecords([absentOverride, suspendedOverride, zeroSchoolOverride]).approved_days_present, 0);
+  assert.equal(summarizeDtrRecords([creditedSchoolOverride]).approved_days_present, 1);
+
+  const combined = summarizeDtrRecords([
+    incompleteScan,
+    pendingPair,
+    approvedPair,
+    excusedOverride,
+    absentOverride,
+    suspendedOverride,
+    zeroSchoolOverride,
+    creditedSchoolOverride,
+  ]);
+  assert.equal(combined.approved_days_present, 3);
+  assert.equal(combined.approved_minutes, 1200);
 });
