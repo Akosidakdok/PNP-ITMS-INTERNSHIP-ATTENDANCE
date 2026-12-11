@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Clock, Filter, AlertCircle, Edit, Calendar, CalendarRange, History, Shield, ShieldCheck, CheckSquare, Square, MousePointerClick, UserX, CheckCircle, RotateCcw, CloudRain, Check, GraduationCap } from 'lucide-react';
+import { Clock, Filter, AlertCircle, Edit, Calendar, CalendarRange, History, Shield, ShieldCheck, CheckSquare, Square, MousePointerClick, UserX, CheckCircle, RotateCcw, CloudRain, Check, GraduationCap, Search, ChevronDown, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import api from '../../utils/api.js';
 import DTRPrint from '../../components/dtr/DTRPrint.jsx';
@@ -57,6 +57,11 @@ export default function AdminDTRViewer() {
   const [interns, setInterns] = useState([]);
   const [selectedInternId, setSelectedInternId] = useState('');
   const [internSearch, setInternSearch] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const comboboxRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const optionRefs = useRef([]);
   const [filters, setFilters] = useState({
     month: new Date().getMonth() + 1,
     year: new Date().getFullYear(),
@@ -352,10 +357,109 @@ export default function AdminDTRViewer() {
 
   const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
-  const filteredInterns = interns.filter(i => {
+  const selectedIntern = useMemo(
+    () => interns.find(i => String(i.id) === String(selectedInternId)) || null,
+    [interns, selectedInternId]
+  );
+
+  const filteredInterns = useMemo(() => {
     const search = internSearch.trim().toLowerCase();
-    return (i.full_name?.toLowerCase().includes(search) || false) || (i.division_name?.toLowerCase().includes(search) || false);
-  });
+    if (!search) return interns;
+    return interns.filter(i => (
+      (i.full_name?.toLowerCase().includes(search) || false)
+      || (i.division_name?.toLowerCase().includes(search) || false)
+      || (i.username?.toLowerCase().includes(search) || false)
+    ));
+  }, [interns, internSearch]);
+
+  useEffect(() => {
+    setHighlightedIndex(0);
+  }, [internSearch, filteredInterns.length]);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const activeEl = optionRefs.current[highlightedIndex];
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [dropdownOpen, highlightedIndex]);
+
+  useEffect(() => {
+    const handleOutsideMouseDown = (event) => {
+      if (comboboxRef.current && !comboboxRef.current.contains(event.target)) {
+        setDropdownOpen(false);
+        setInternSearch('');
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideMouseDown);
+    return () => document.removeEventListener('mousedown', handleOutsideMouseDown);
+  }, []);
+
+  const handleSelectIntern = useCallback((intern) => {
+    if (!intern) return;
+    const id = String(intern.id);
+    setSelectedInternId(id);
+    setInternSearch('');
+    setDropdownOpen(false);
+    setHighlightedIndex(0);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('intern', id);
+      window.history.replaceState({}, '', url);
+    } catch { /* ignore history errors */ }
+  }, []);
+
+  const handleClearIntern = () => {
+    if (internSearch) {
+      setInternSearch('');
+    } else if (selectedInternId) {
+      setSelectedInternId('');
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('intern');
+        window.history.replaceState({}, '', url);
+      } catch { /* ignore history errors */ }
+    }
+    setDropdownOpen(true);
+    setHighlightedIndex(0);
+    searchInputRef.current?.focus();
+  };
+
+  const handleInternKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!dropdownOpen) {
+        setDropdownOpen(true);
+        const currentIdx = filteredInterns.findIndex(i => String(i.id) === String(selectedInternId));
+        setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
+        return;
+      }
+      if (filteredInterns.length > 0) {
+        setHighlightedIndex(prev => (prev + 1) % filteredInterns.length);
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!dropdownOpen) {
+        setDropdownOpen(true);
+        const currentIdx = filteredInterns.findIndex(i => String(i.id) === String(selectedInternId));
+        setHighlightedIndex(currentIdx >= 0 ? currentIdx : Math.max(0, filteredInterns.length - 1));
+        return;
+      }
+      if (filteredInterns.length > 0) {
+        setHighlightedIndex(prev => (prev - 1 + filteredInterns.length) % filteredInterns.length);
+      }
+    } else if (e.key === 'Enter') {
+      if ((dropdownOpen || internSearch.trim()) && filteredInterns.length > 0) {
+        e.preventDefault();
+        const safeIdx = Math.max(0, Math.min(highlightedIndex, filteredInterns.length - 1));
+        handleSelectIntern(filteredInterns[safeIdx]);
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setDropdownOpen(false);
+      setInternSearch('');
+    }
+  };
 
   return (
     <div className="space-y-6 animate-fade-in dtr-page dtr-admin-page">
@@ -402,38 +506,125 @@ export default function AdminDTRViewer() {
 
       {/* Trainee & Period Selectors */}
       <div className="card p-4 flex flex-col sm:flex-row flex-wrap gap-4 items-start sm:items-end dtr-filter-card">
-        <div className="form-group w-full sm:flex-1 sm:min-w-[300px]">
+        <div className="form-group w-full sm:flex-1 sm:min-w-[300px]" ref={comboboxRef}>
           <label htmlFor="dtr-intern-search" className="form-label font-bold text-xs text-gray-700">Trainee / Intern</label>
-          <div className="flex flex-col gap-2">
-            <input 
+          <div className="relative">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={searchInputRef}
               id="dtr-intern-search"
-              type="text" 
-              className="form-input text-sm"
-              placeholder="Type to filter by name or division..."
-              value={internSearch}
-              onChange={e => setInternSearch(e.target.value)}
-            />
-            <select
-              aria-label="Select intern"
-              className={`form-input text-sm font-medium ${internSearch.trim() ? '' : 'form-select'}`}
-              size={internSearch.trim() ? Math.min(Math.max(filteredInterns.length + 1, 2), 6) : 1}
-              value={selectedInternId}
-              onChange={e => {
-                setSelectedInternId(e.target.value);
+              type="text"
+              role="combobox"
+              aria-expanded={dropdownOpen}
+              aria-controls="dtr-intern-listbox"
+              aria-autocomplete="list"
+              aria-activedescendant={
+                dropdownOpen && filteredInterns[highlightedIndex]
+                  ? `dtr-intern-option-${filteredInterns[highlightedIndex].id}`
+                  : undefined
+              }
+              className="form-input text-sm font-medium w-full"
+              style={{ paddingLeft: '2.25rem', paddingRight: '4rem' }}
+              placeholder={selectedIntern ? `${selectedIntern.full_name} (${divisionLabel(selectedIntern.division_name)})` : 'Search intern by name or division...'}
+              value={dropdownOpen ? internSearch : (selectedIntern ? `${selectedIntern.full_name} (${divisionLabel(selectedIntern.division_name)})` : '')}
+              onFocus={() => {
+                setDropdownOpen(true);
                 setInternSearch('');
+                const currentIdx = interns.findIndex(i => String(i.id) === String(selectedInternId));
+                setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
               }}
-            >
-              <option value="" disabled={Boolean(internSearch.trim())}>
-                {internSearch.trim()
-                  ? (filteredInterns.length ? 'Select a matching intern...' : 'No matching interns')
-                  : 'Select intern...'}
-              </option>
-              {filteredInterns.map(i => (
-                <option key={i.id} value={i.id}>
-                  {i.full_name} ({divisionLabel(i.division_name)})
-                </option>
-              ))}
-            </select>
+              onClick={() => {
+                if (!dropdownOpen) {
+                  setDropdownOpen(true);
+                  setInternSearch('');
+                }
+              }}
+              onChange={e => {
+                setInternSearch(e.target.value);
+                if (!dropdownOpen) setDropdownOpen(true);
+              }}
+              onKeyDown={handleInternKeyDown}
+              autoComplete="off"
+            />
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              {(internSearch || selectedInternId) && (
+                <button
+                  type="button"
+                  onClick={handleClearIntern}
+                  className="p-1 text-gray-400 hover:text-gray-600 rounded"
+                  aria-label="Clear intern search or selection"
+                  title="Clear"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (dropdownOpen) {
+                    setDropdownOpen(false);
+                    setInternSearch('');
+                  } else {
+                    setDropdownOpen(true);
+                    setInternSearch('');
+                    searchInputRef.current?.focus();
+                  }
+                }}
+                className="p-1 text-gray-400 hover:text-gray-600 rounded"
+                aria-label="Toggle intern list"
+                tabIndex={-1}
+              >
+                <ChevronDown className={`w-4 h-4 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+
+            {dropdownOpen && (
+              <ul
+                id="dtr-intern-listbox"
+                role="listbox"
+                aria-label="Matching interns"
+                className="absolute left-0 right-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg py-1"
+              >
+                {filteredInterns.length === 0 ? (
+                  <li className="px-3 py-2.5 text-sm text-gray-400 text-center">No matching interns</li>
+                ) : (
+                  filteredInterns.map((intern, idx) => {
+                    const isSelected = String(intern.id) === String(selectedInternId);
+                    const isHighlighted = idx === highlightedIndex;
+                    return (
+                      <li
+                        key={intern.id}
+                        id={`dtr-intern-option-${intern.id}`}
+                        ref={el => { optionRefs.current[idx] = el; }}
+                        role="option"
+                        aria-selected={isSelected}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleSelectIntern(intern);
+                        }}
+                        onMouseEnter={() => setHighlightedIndex(idx)}
+                        className={`px-3 py-2 text-sm cursor-pointer flex items-center justify-between gap-2 transition-colors ${
+                          isHighlighted
+                            ? 'bg-blue-50 text-blue-900'
+                            : isSelected
+                              ? 'bg-slate-50 text-gray-900'
+                              : 'text-gray-700 hover:bg-gray-50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">{intern.full_name}</p>
+                          <p className="text-xs text-gray-500 truncate">
+                            {divisionLabel(intern.division_name)}
+                            {intern.username ? ` · ${intern.username}` : ''}
+                          </p>
+                        </div>
+                        {isSelected && <Check className="w-4 h-4 text-blue-600 flex-shrink-0" />}
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+            )}
           </div>
         </div>
 
