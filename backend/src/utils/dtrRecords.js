@@ -304,6 +304,7 @@ export function summarizeDtrRecords(records = []) {
   let completedDays = 0;
   let approvedDays = 0;
   let daysPresent = 0;
+  let approvedDaysPresent = 0;
 
   for (const record of records) {
     const effectiveMinutes = minutesFromRecord(record);
@@ -321,6 +322,9 @@ export function summarizeDtrRecords(records = []) {
     if (record?.approval_status === 'approved') {
       approvedMinutes += recordApprovedMinutes;
       if (record.is_complete) approvedDays += 1;
+      if (!record?.holiday_name && recordApprovedMinutes > 0) {
+        approvedDaysPresent += 1;
+      }
     }
     if (!record?.holiday_name && Boolean(record?.time_in) && record?.am_status !== 'rejected') {
       daysPresent += 1;
@@ -329,6 +333,7 @@ export function summarizeDtrRecords(records = []) {
 
   return {
     days_present: daysPresent,
+    approved_days_present: approvedDaysPresent,
     completed_days: completedDays,
     approved_days: approvedDays,
     worked_minutes: workedMinutes,

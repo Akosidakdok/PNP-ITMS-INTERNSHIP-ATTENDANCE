@@ -1563,12 +1563,30 @@ function getAttendanceDateRangeBounds(startDate, endDate) {
 
 export async function getAttendanceReport({ startDate, endDate, month, year, division_id, department_id } = {}) {
   const hasDateRange = startDate !== undefined || endDate !== undefined;
-  if (hasDateRange) getAttendanceDateRangeBounds(startDate, endDate);
+  let { startIso, endExclusiveIso } = hasDateRange ? getAttendanceDateRangeBounds(startDate, endDate) : {};
+
+  if (!hasDateRange && (month !== undefined || year !== undefined)) {
+    const monthNumber = Number(month);
+    const yearNumber = Number(year);
+    if (
+      !Number.isInteger(monthNumber)
+      || monthNumber < 1
+      || monthNumber > 12
+      || !Number.isInteger(yearNumber)
+    ) {
+      throw validationError('A valid DTR month and year are required');
+    }
+    const startKey = `${yearNumber}-${String(monthNumber).padStart(2, '0')}-01`;
+    const nextMonth = new Date(Date.UTC(yearNumber, monthNumber, 1));
+    const nextMonthKey = nextMonth.toISOString().slice(0, 10);
+    startIso = getPhtDayBoundsUtc(startKey).startIso;
+    endExclusiveIso = getPhtDayBoundsUtc(nextMonthKey).startIso;
+  }
 
   const divId = division_id || department_id;
   let internQuery = supabase
     .from('accounts')
-    .select('id, full_name, school, course, division_name, division_id, required_hours')
+    .select('id, full_name, school, course, division_name, division_id, required_hours, status')
     .eq('role', INTERN_ROLE)
     .order('full_name', { ascending: true });
 
@@ -1578,42 +1596,79 @@ export async function getAttendanceReport({ startDate, endDate, month, year, div
 
   const { data: rawInterns, error: internsError } = await internQuery;
   if (internsError) throw internsError;
-  const interns = await hydrateDivisionNames(rawInterns || []);
+  const activeInterns = (rawInterns || []).filter(intern => intern.status !== 'archived');
+  const interns = await hydrateDivisionNames(activeInterns);
   if (interns.length === 0) return [];
-  const holidayEvents = await getHolidayEvents();
 
-  const reportData = await Promise.all(
-    interns.map(async (intern) => {
-      const mNum = month ? Number(month) : undefined;
-      const yNum = year ? Number(year) : undefined;
+  const internIds = interns.map(intern => intern.id).filter(Boolean);
+  const buildBatchLogQuery = (selectFields) => supabase
+    .from('attendance_logs')
+    .select(selectFields)
+    .in('intern_id', internIds)
+    .order('scan_time', { ascending: true })
+    .order('id', { ascending: true });
 
-      const [periodDtr, allTimeDtr] = await Promise.all([
-        hasDateRange
-          ? getDtrRecords(intern.id, { startDate, endDate, intern, holidayEvents })
-          : getDtrRecords(intern.id, { month: mNum, year: yNum, intern, holidayEvents }),
-        getDtrRecords(intern.id, { allTime: true, intern, holidayEvents }),
-      ]);
-      const periodSummary = summarizeDtrRecords(periodDtr);
-      const cumulativeSummary = summarizeDtrRecords(allTimeDtr);
+  const [logs, holidayEvents] = await Promise.all([
+    readAttendancePages(buildBatchLogQuery(DTR_LOG_FIELDS)).catch(() =>
+      readAttendancePages(buildBatchLogQuery('id, intern_id, scan_time, scan_type, approval_status, remarks'))
+    ),
+    getHolidayEvents(),
+  ]);
 
-      return {
-        id: intern.id,
-        full_name: intern.full_name,
-        school: intern.school,
-        division_name: intern.division_name,
-        department_name: intern.division_name,
-        days_present: periodSummary.days_present,
-        total_minutes: periodSummary.worked_minutes,
-        approved_minutes: periodSummary.approved_minutes,
-        total_hours: periodSummary.worked_hours,
-        required_hours: Number(intern.required_hours || 0),
-        rendered_minutes: cumulativeSummary.approved_minutes,
-        rendered_hours: cumulativeSummary.approved_hours,
-      };
-    })
-  );
+  const logsByIntern = new Map(internIds.map(id => [String(id), []]));
+  for (const log of logs || []) {
+    const key = String(log.intern_id);
+    if (!logsByIntern.has(key)) logsByIntern.set(key, []);
+    logsByIntern.get(key).push(log);
+  }
 
-  return reportData;
+  const startMs = startIso ? Date.parse(startIso) : null;
+  const endMs = endExclusiveIso ? Date.parse(endExclusiveIso) : null;
+  const firstDate = startIso ? getPhtDateKey(startIso) : undefined;
+  const endDateExclusive = endExclusiveIso ? getPhtDateKey(endExclusiveIso) : undefined;
+
+  return interns.map(intern => {
+    const divisionId = getAccountDivisionId(intern);
+    const allLogs = logsByIntern.get(String(intern.id)) || [];
+    const periodLogs = (startMs !== null || endMs !== null)
+      ? allLogs.filter(log => {
+        const ts = Date.parse(log?.scan_time);
+        if (!Number.isFinite(ts)) return false;
+        if (startMs !== null && ts < startMs) return false;
+        if (endMs !== null && ts >= endMs) return false;
+        return true;
+      })
+      : allLogs;
+
+    const periodDtr = buildDtrRecords(periodLogs, {
+      holidayEvents,
+      divisionId,
+      startDate: firstDate,
+      endDateExclusive,
+    });
+    const allTimeDtr = buildDtrRecords(allLogs, {
+      holidayEvents,
+      divisionId,
+    });
+    const periodSummary = summarizeDtrRecords(periodDtr);
+    const cumulativeSummary = summarizeDtrRecords(allTimeDtr);
+
+    return {
+      id: intern.id,
+      full_name: intern.full_name,
+      school: intern.school,
+      division_name: intern.division_name,
+      department_name: intern.division_name,
+      days_present: periodSummary.approved_days_present,
+      total_minutes: periodSummary.approved_minutes,
+      approved_minutes: periodSummary.approved_minutes,
+      worked_minutes: periodSummary.worked_minutes,
+      total_hours: periodSummary.approved_hours,
+      required_hours: Number(intern.required_hours || 0),
+      rendered_minutes: cumulativeSummary.approved_minutes,
+      rendered_hours: cumulativeSummary.approved_hours,
+    };
+  });
 }
 
 export async function getDtrRecords(userId, {
