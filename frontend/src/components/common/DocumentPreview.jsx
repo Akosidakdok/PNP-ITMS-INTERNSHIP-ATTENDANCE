@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Download, FileText, ExternalLink, AlertTriangle } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 /**
  * DocumentPreview component.
@@ -16,6 +17,7 @@ import { X, Download, FileText, ExternalLink, AlertTriangle } from 'lucide-react
 export default function DocumentPreview({ isOpen, onClose, document: doc, isEmbedded = false }) {
   const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
 
   // Reset viewer state whenever the document changes
   useEffect(() => {
@@ -41,6 +43,30 @@ export default function DocumentPreview({ isOpen, onClose, document: doc, isEmbe
   // Hash params hide chrome in the browser's native PDF viewer
   const viewerUrl = isPdf ? `${fileUrl}#toolbar=0&navpanes=0` : fileUrl;
 
+  const handleDownload = async () => {
+    if (!fileUrl || downloading) return;
+    setDownloading(true);
+    try {
+      const response = await fetch(fileUrl);
+      if (!response.ok) throw new Error(`Download failed (${response.status})`);
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = doc.original_name || `document.${fileType || 'bin'}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      console.error('Document download error:', error);
+      toast.error('Direct download blocked; opening file in new tab.');
+      window.open(fileUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   // ── Shared UI pieces ───────────────────────────────────────────────────────
 
   const headerBar = (
@@ -60,16 +86,15 @@ export default function DocumentPreview({ isOpen, onClose, document: doc, isEmbe
           <ExternalLink className="w-3.5 h-3.5" />
           <span className="hidden sm:inline ml-1">Open</span>
         </a>
-        <a
-          href={fileUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          download={doc.original_name}
+        <button
+          type="button"
+          onClick={handleDownload}
+          disabled={!fileUrl || downloading}
           className="btn btn-secondary btn-sm"
         >
           <Download className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline ml-1">Download</span>
-        </a>
+          <span className="hidden sm:inline ml-1">{downloading ? 'Downloading...' : 'Download'}</span>
+        </button>
         {!isEmbedded && onClose && (
           <button
             className="btn btn-ghost btn-sm btn-icon"
@@ -123,15 +148,14 @@ export default function DocumentPreview({ isOpen, onClose, document: doc, isEmbe
           <p className="text-sm text-gray-500 mb-4">
             .{doc.file_type?.toUpperCase()} files cannot be previewed in the browser.
           </p>
-          <a
-            href={fileUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            download={doc.original_name}
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={!fileUrl || downloading}
             className="btn btn-primary"
           >
-            <Download className="w-4 h-4 mr-1" /> Download File
-          </a>
+            <Download className="w-4 h-4 mr-1" /> {downloading ? 'Downloading...' : 'Download File'}
+          </button>
         </div>
       )}
     </div>
